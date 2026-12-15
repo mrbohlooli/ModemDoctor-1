@@ -1,4 +1,3 @@
-
 package ir.modemdoctor
 
 import android.os.Bundle
@@ -14,18 +13,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import kotlinx.coroutines.launch
-import java.util.concurrent.TimeUnit
 
 private val Background = Color(0xFF0B1220)
 private val Panel = Color(0xFF172338)
@@ -36,11 +30,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(
-                primary = Accent,
-                background = Background,
-                surface = Panel
-            )) {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Accent,
+                    background = Background,
+                    surface = Panel
+                )
+            ) {
                 CompositionLocalProvider(
                     LocalLayoutDirection provides LayoutDirection.Rtl
                 ) {
@@ -53,30 +49,23 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun ModemDoctorScreen() {
-    val context = LocalContext.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
 
     var username by remember {
         mutableStateOf(SecureStore.username(context).ifBlank { "admin" })
     }
     var password by remember {
-        mutableStateOf("")
+        mutableStateOf(SecureStore.password(context))
     }
-    var status by remember {
-        mutableStateOf("برای شروع به Wi-Fi مودم متصل شو.")
+    var connected by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember {
+        mutableStateOf("نام کاربری و رمز مودم را وارد کنید.")
     }
-    var connected by remember {
-        mutableStateOf(false)
-    }
-    var loading by remember {
-        mutableStateOf(false)
-    }
-    var metrics by remember {
-        mutableStateOf(DslMetrics())
-    }
-    var suggestions by remember {
-        mutableStateOf(listOf("پس از اتصال، عیب‌یابی انجام می‌شود."))
-    }
+
+    var metrics by remember { mutableStateOf(DslMetrics()) }
+    var suggestions by remember { mutableStateOf(emptyList<String>()) }
 
     Column(
         modifier = Modifier
@@ -84,48 +73,63 @@ fun ModemDoctorScreen() {
             .background(Background)
             .verticalScroll(rememberScrollState())
             .padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text(
-            "MODEM DOCTOR",
-            color = Accent,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            "دستیار هوشمند مودم",
-            color = Color.White,
-            fontSize = 25.sp,
-            fontWeight = FontWeight.Bold
-        )
-        Text("D-Link DSL-2700U", color = Muted)
-
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Panel),
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Column(Modifier.padding(17.dp)) {
-                Text("وضعیت اتصال", color = Muted)
-                Text(
-                    if (connected) "متصل به مودم" else "متصل نشده",
-                    color = if (connected) Accent else Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(status, color = Muted, fontSize = 13.sp)
-            }
+        Column {
+            Text(
+                "MODEM DOCTOR",
+                color = Accent,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "دستیار هوشمند مودم",
+                color = Color.White,
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "D-Link DSL-2700U",
+                color = Muted,
+                fontSize = 14.sp
+            )
         }
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
             shape = RoundedCornerShape(18.dp)
         ) {
+            Row(
+                Modifier.fillMaxWidth().padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("وضعیت اتصال", color = Muted)
+                    Text(
+                        if (connected) "متصل به مودم" else "قطع / بررسی‌نشده",
+                        color = Color.White,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    if (connected) "●" else "○",
+                    color = if (connected) Accent else Color.Gray,
+                    fontSize = 28.sp
+                )
+            }
+        }
+
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(20.dp)
+        ) {
             Column(
-                Modifier.padding(17.dp),
-                verticalArrangement = Arrangement.spacedBy(11.dp)
+                Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text(
-                    "ورود به مودم",
+                    "اتصال به مودم",
                     color = Color.White,
                     fontSize = 18.sp,
                     fontWeight = FontWeight.Bold
@@ -136,97 +140,95 @@ fun ModemDoctorScreen() {
                     onValueChange = {},
                     readOnly = true,
                     label = { Text("آدرس مودم") },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
                 )
 
                 OutlinedTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text("نام کاربری") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                    label = { Text("نام کاربری مودم") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
                 )
 
                 OutlinedTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text("رمز عبور") },
+                    label = { Text("رمز عبور مودم") },
+                    modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth()
+                    visualTransformation = PasswordVisualTransformation()
                 )
 
                 Button(
                     onClick = {
-                        if (loading) return@Button
+                        if (!loading) {
+                            loading = true
+                            connected = false
+                            message = "در حال ارتباط با مودم…"
 
-                        loading = true
-                        status = "در حال ارتباط با مودم..."
-
-                        scope.launch {
-                            try {
-                                val result = RouterRepository.connect(
-                                    username.trim(),
-                                    password
-                                )
-
-                                connected = result.success
-                                status = result.message
-
-                                if (result.success) {
-                                    SecureStore.save(
-                                        context,
+                            scope.launch {
+                                try {
+                                    val result = RouterRepository.connect(
                                         username.trim(),
                                         password
                                     )
 
-                                    metrics = Diagnostics.parse(
-                                        result.infoHtml
-                                    )
-                                    suggestions = Diagnostics.suggestions(
-                                        metrics
-                                    )
+                                    connected = result.success
+                                    message = result.message
 
-                                    password = ""
-
-                                    val request =
-                                        PeriodicWorkRequestBuilder<MonitorWorker>(
-                                            15, TimeUnit.MINUTES
-                                        ).build()
-
-                                    WorkManager.getInstance(context)
-                                        .enqueueUniquePeriodicWork(
-                                            "modem_doctor_monitor",
-                                            ExistingPeriodicWorkPolicy.KEEP,
-                                            request
+                                    if (result.success) {
+                                        SecureStore.save(
+                                            context,
+                                            username.trim(),
+                                            password
                                         )
+
+                                        metrics = Diagnostics.parse(
+                                            result.infoHtml
+                                        )
+
+                                        suggestions =
+                                            Diagnostics.suggestions(metrics)
+                                    } else {
+                                        suggestions = emptyList()
+                                    }
+                                } catch (e: Exception) {
+                                    connected = false
+                                    message =
+                                        "خطای برنامه: ${e.localizedMessage ?: "نامشخص"}"
+                                } finally {
+                                    loading = false
                                 }
-                            } catch (e: Exception) {
-                                connected = false
-                                status = "خطا: ${e.localizedMessage ?: "نامشخص"}"
-                            } finally {
-                                loading = false
                             }
                         }
                     },
-                    enabled = !loading,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(52.dp),
+                    enabled = !loading
                 ) {
-                    Text(if (loading) "در حال بررسی..." else "اتصال و بررسی مودم")
+                    if (loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text("اتصال و بررسی مودم")
+                    }
                 }
 
                 Text(
-                    "رمز فقط پس از اتصال موفق، به‌صورت محلی ذخیره می‌شود.",
-                    color = Muted,
-                    fontSize = 11.sp
+                    message,
+                    color = if (connected) Accent else Muted,
+                    fontSize = 13.sp
                 )
             }
         }
 
         Text(
-            "اطلاعات خط DSL",
+            "وضعیت خط DSL",
             color = Color.White,
             fontSize = 19.sp,
             fontWeight = FontWeight.Bold
@@ -243,32 +245,51 @@ fun ModemDoctorScreen() {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MetricCard("تضعیف دانلود", metrics.attenuationDown, "dB", Modifier.weight(1f))
-            MetricCard("تضعیف آپلود", metrics.attenuationUp, "dB", Modifier.weight(1f))
+            MetricCard(
+                "تضعیف دانلود",
+                metrics.attenuationDown,
+                "dB",
+                Modifier.weight(1f)
+            )
+            MetricCard(
+                "تضعیف آپلود",
+                metrics.attenuationUp,
+                "dB",
+                Modifier.weight(1f)
+            )
         }
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Panel),
-            shape = RoundedCornerShape(18.dp)
+            shape = RoundedCornerShape(20.dp)
         ) {
             Column(
-                Modifier.padding(17.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     "عیب‌یابی و پیشنهادها",
                     color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp
                 )
-                suggestions.forEach {
-                    Text("• $it", color = Muted, fontSize = 13.sp)
+
+                if (suggestions.isEmpty()) {
+                    Text(
+                        "پس از اتصال موفق، پیشنهادها بر اساس اطلاعات مودم نمایش داده می‌شوند.",
+                        color = Muted,
+                        fontSize = 14.sp
+                    )
+                } else {
+                    suggestions.forEach {
+                        Text("• $it", color = Muted, fontSize = 14.sp)
+                    }
                 }
             }
         }
 
         Text(
-            "حالت امن: هیچ تنظیمی بدون اجازه شما تغییر نمی‌کند.",
+            "حالت امن: برنامه فقط اطلاعات را می‌خواند و هیچ تنظیمی را تغییر نمی‌دهد.",
             color = Accent,
             fontSize = 12.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally)
@@ -286,9 +307,27 @@ fun MetricCard(
     Card(
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = Panel),
-        shape = RoundedCornerShape(16.dp)
+        shape = RoundedCornerShape(18.dp)
     ) {
         Column(
+            Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(title, color = Muted, fontSize = 12.sp)
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    value,
+                    color = Color.White,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(unit, color = Muted, fontSize = 11.sp)
+            }
+        }
+    }
+}
+Column(
             Modifier.padding(13.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
