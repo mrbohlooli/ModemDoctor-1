@@ -1,4 +1,3 @@
-
 package ir.modemdoctor
 
 import android.util.Base64
@@ -11,6 +10,7 @@ data class RouterResponse(
     val success: Boolean,
     val statusCode: Int,
     val infoHtml: String = "",
+    val adslHtml: String = "",
     val wanHtml: String = "",
     val message: String = ""
 )
@@ -38,10 +38,7 @@ object RouterRepository {
                 Base64.NO_WRAP
             )
 
-            val info = request(
-                "$ROUTER_URL/info.html",
-                credentials
-            )
+            val info = request("$ROUTER_URL/info.html", credentials)
 
             if (info.first == 401) {
                 return@withContext RouterResponse(
@@ -59,16 +56,25 @@ object RouterRepository {
                 )
             }
 
-            val wan = request(
-                "$ROUTER_URL/statsifcwan.html",
-                credentials
-            )
+            if (looksLikeLoginPage(info.second)) {
+                return@withContext RouterResponse(
+                    success = false,
+                    statusCode = info.first,
+                    message = "مودم صفحه ورود را برگرداند؛ ورود تأیید نشد."
+                )
+            }
+
+            val adsl = request("$ROUTER_URL/statsadsl.html", credentials)
+            val wan = request("$ROUTER_URL/statsifcwan.html", credentials)
 
             RouterResponse(
                 success = true,
                 statusCode = info.first,
                 infoHtml = info.second,
-                wanHtml = if (wan.first in 200..299) wan.second else "",
+                adslHtml = if (adsl.first in 200..299 &&
+                    !looksLikeLoginPage(adsl.second)) adsl.second else "",
+                wanHtml = if (wan.first in 200..299 &&
+                    !looksLikeLoginPage(wan.second)) wan.second else "",
                 message = "ارتباط با مودم برقرار شد."
             )
 
@@ -88,6 +94,19 @@ object RouterRepository {
         }
     }
 
+    private fun looksLikeLoginPage(html: String): Boolean {
+        val text = html.lowercase()
+        return (
+            text.contains("type=\"password\"") ||
+            text.contains("type='password'") ||
+            text.contains("login.cgi") ||
+            text.contains("loginform")
+        ) && (
+            text.contains("<form") ||
+            text.contains("password")
+        )
+    }
+
     private fun request(
         address: String,
         credentials: String
@@ -100,18 +119,13 @@ object RouterRepository {
             connection.requestMethod = "GET"
             connection.connectTimeout = 7000
             connection.readTimeout = 7000
+
             connection.setRequestProperty(
                 "Authorization",
                 "Basic $credentials"
             )
-            connection.setRequestProperty(
-                "Accept",
-                "text/html"
-            )
-            connection.setRequestProperty(
-                "Connection",
-                "close"
-            )
+            connection.setRequestProperty("Accept", "text/html")
+            connection.setRequestProperty("Connection", "close")
 
             val status = connection.responseCode
 
