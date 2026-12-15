@@ -1,4 +1,3 @@
-
 package ir.modemdoctor
 
 data class DslMetrics(
@@ -22,6 +21,7 @@ object Diagnostics {
             .replace(Regex("<[^>]+>"), " ")
             .replace("&nbsp;", " ")
             .replace("&amp;", "&")
+            .replace("&#58;", ":")
             .replace(Regex("\\s+"), " ")
             .trim()
     }
@@ -36,38 +36,44 @@ object Diagnostics {
                 RegexOption.IGNORE_CASE
             ).find(text)
 
-            if (match != null) {
-                return match.groupValues
-                    .getOrNull(1)
-                    ?.trim()
-                    ?.takeIf { it.isNotBlank() }
-                    ?: continue
-            }
+            val value = match?.groupValues
+                ?.getOrNull(1)
+                ?.trim()
+                ?.replace(",", "")
+
+            if (!value.isNullOrBlank()) return value
         }
         return "نامشخص"
     }
 
-    fun parse(infoHtml: String): DslMetrics {
-        val text = cleanHtml(infoHtml)
+    fun parse(
+        infoHtml: String,
+        adslHtml: String = "",
+        wanHtml: String = ""
+    ): DslMetrics {
+
+        val text = cleanHtml(
+            "$adslHtml $wanHtml $infoHtml"
+        )
 
         return DslMetrics(
             download = findValue(text, listOf(
-                """(?:Downstream|Downstream Rate|Data Rate Down|Rate Down)\s*[:=]?\s*([\d,]+)"""
+                """(?:Downstream\s*(?:Rate|Speed)|(?:Data\s*)?Rate\s*Down|Down\s*stream\s*rate)\s*[:=]?\s*([\d,.]+)"""
             )),
             upload = findValue(text, listOf(
-                """(?:Upstream|Upstream Rate|Data Rate Up|Rate Up)\s*[:=]?\s*([\d,]+)"""
+                """(?:Upstream\s*(?:Rate|Speed)|(?:Data\s*)?Rate\s*Up|Up\s*stream\s*rate)\s*[:=]?\s*([\d,.]+)"""
             )),
             snrDown = findValue(text, listOf(
-                """(?:SNR Margin Downstream|Downstream SNR|SNR Down)\s*[:=]?\s*([\d.]+)"""
+                """(?:SNR\s*Margin\s*(?:Downstream|Down)|Downstream\s*SNR|SNR\s*Down)\s*[:=]?\s*([\d,.]+)"""
             )),
             snrUp = findValue(text, listOf(
-                """(?:SNR Margin Upstream|Upstream SNR|SNR Up)\s*[:=]?\s*([\d.]+)"""
+                """(?:SNR\s*Margin\s*(?:Upstream|Up)|Upstream\s*SNR|SNR\s*Up)\s*[:=]?\s*([\d,.]+)"""
             )),
             attenuationDown = findValue(text, listOf(
-                """(?:Line Attenuation Downstream|Downstream Attenuation|Attenuation Down)\s*[:=]?\s*([\d.]+)"""
+                """(?:Line\s*Attenuation\s*(?:Downstream|Down)|Downstream\s*Attenuation|Attenuation\s*Down)\s*[:=]?\s*([\d,.]+)"""
             )),
             attenuationUp = findValue(text, listOf(
-                """(?:Line Attenuation Upstream|Upstream Attenuation|Attenuation Up)\s*[:=]?\s*([\d.]+)"""
+                """(?:Line\s*Attenuation\s*(?:Upstream|Up)|Upstream\s*Attenuation|Attenuation\s*Up)\s*[:=]?\s*([\d,.]+)"""
             ))
         )
     }
@@ -76,10 +82,15 @@ object Diagnostics {
         val suggestions = mutableListOf<String>()
 
         val snr = metrics.snrDown.toDoubleOrNull()
-        if (snr != null && snr < 10) {
-            suggestions.add(
-                "SNR دانلود پایین است؛ سیم تلفن، اسپلیتر و اتصالات را بررسی کن."
-            )
+        if (snr != null) {
+            when {
+                snr < 6 -> suggestions.add(
+                    "SNR دانلود بسیار پایین است؛ احتمال ناپایداری خط وجود دارد."
+                )
+                snr < 10 -> suggestions.add(
+                    "SNR دانلود پایین است؛ سیم تلفن، اسپلیتر و اتصالات را بررسی کن."
+                )
+            }
         }
 
         val attenuation = metrics.attenuationDown.toDoubleOrNull()
