@@ -186,18 +186,23 @@ fun ModemDoctorScreen() {
                                         )
 
                                         metrics = Diagnostics.parse(
-                                            result.infoHtml
+                                            result.infoHtml,
+                                            result.adslHtml,
+                                            result.wanHtml
                                         )
 
                                         suggestions =
                                             Diagnostics.suggestions(metrics)
                                     } else {
                                         suggestions = emptyList()
+                                        metrics = DslMetrics()
                                     }
                                 } catch (e: Exception) {
                                     connected = false
                                     message =
                                         "خطای برنامه: ${e.localizedMessage ?: "نامشخص"}"
+                                    suggestions = emptyList()
+                                    metrics = DslMetrics()
                                 } finally {
                                     loading = false
                                 }
